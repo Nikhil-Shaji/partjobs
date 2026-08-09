@@ -1,0 +1,20 @@
+# HTTP & Parsing
+requests>=2.31
+beautifulsoup4>=4.12
+feedparser>=6.0
+lxml>=5.0
+
+# Stealth Browser Automation
+playwright>=1.40
+
+# LLM Filtering
+google-genai>=1.0
+
+# Web Dashboard
+flask>=3.0
+
+# Scheduling
+schedule>=1.2
+
+# Utilities
+python-dotenv>=1.0

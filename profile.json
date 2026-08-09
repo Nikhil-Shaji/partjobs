@@ -1,0 +1,56 @@
+{
+  "personal": {
+    "current_status": "Master's student",
+    "field_of_study": "Electromobility (ACES)",
+    "university": "FAU Erlangen-Nürnberg",
+    "available_hours_per_week": 20
+  },
+  "languages": {
+    "English": ">C2 / Native-like Fluent",
+    "German": "A1 / Beginner"
+  },
+  "education": {
+    "degree_in_progress": "Master of Science (M.Sc.)",
+    "relevant_coursework": [
+      "Machine learning for engineers I - Introduction to methods and tools",
+      "Algorithms, programming, and data representation",
+      "Electrical energy storage systems",
+      "Robotics 1 (Control fundamentals)"
+    ]
+  },
+  "technical_skills": [
+    "Python (Pandas, NumPy)",
+    "C++",
+    "LaTeX",
+    "Autodesk Fusion 360",
+    "Playwright",
+    "National Instruments DAQ hardware"
+  ],
+  "practical_skills": [
+    "Works Management",
+    "Technical Lead",
+    "Service Engineering",
+    "Delivery Riding",
+    "Physical work",
+    "Logistics",
+    "Service"
+  ],
+  "target_locations": [
+    "Nürnberg",
+    "Erlangen",
+    "Fürth"
+  ],
+  "max_commute_minutes": 90,
+  "desired_job_types": [
+    "Minijob (538€ Basis)",
+    "Teilzeit (Part-time)",
+    "Werkstudent (Working Student)",
+    "Studentische Aushilfe (Student Helper)"
+  ],
+  "dealbreakers": {
+    "min_german_level_required": "A1",
+    "reject_full_time": true,
+    "reject_if_experience_required_years": 1,
+    "reject_outside_locations": true
+  }
+}

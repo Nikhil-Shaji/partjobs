@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PartJobs Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 class="logo">PartJobs</h1>
+            <div class="header-info">
+                <span class="last-scan" id="lastScanTime">Last scan: Loading...</span>
+                <button class="run-btn">▶ Run Scraper</button>
+            </div>
+        </header>
+
+        <div id="connectionBanner" style="display:none; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #f87171; padding: 0.8rem 1.2rem; border-radius: 8px; margin-bottom: 1.5rem; font-weight: 500;">
+            ⚠️ Cannot connect to Flask server. Please make sure <code style="background: rgba(0,0,0,0.3); padding: 0.2rem 0.4rem; border-radius: 4px;">python dashboard/app.py</code> is running in your terminal!
+        </div>
+
+        <section class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-icon">✨</div>
+                <div class="stat-info">
+                    <h3>New Today</h3>
+                    <div class="stat-value" id="statNew">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🎯</div>
+                <div class="stat-info">
+                    <h3>Eligible</h3>
+                    <div class="stat-value" id="statEligible">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">📝</div>
+                <div class="stat-info">
+                    <h3>Applied</h3>
+                    <div class="stat-value" id="statApplied">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">🛡️</div>
+                <div class="stat-info">
+                    <h3>Pre-Filtered</h3>
+                    <div class="stat-value" id="statPrefiltered">0</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">📊</div>
+                <div class="stat-info">
+                    <h3>Total Scraped</h3>
+                    <div class="stat-value" id="statTotal">0</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="filter-bar">
+            <div class="filter-group">
+                <label for="sourceFilter">Source:</label>
+                <select id="sourceFilter">
+                    <option value="">All Sources</option>
+                    <option value="jooble">Jooble</option>
+                    <option value="stellenwerk">Stellenwerk</option>
+                    <option value="franken_jobs">Franken Jobs</option>
+                    <option value="putzperle">Putzperle</option>
+                    <option value="talent">Talent.com</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="statusFilter">Status:</label>
+                <select id="statusFilter">
+                    <option value="new">New</option>
+                    <option value="all">All</option>
+                    <option value="applied">Applied</option>
+                    <option value="not_interested">Not Interested</option>
+                </select>
+            </div>
+            <div class="filter-group" style="flex: 1; justify-content: flex-end;">
+                <label for="scoreFilter">Min Score:</label>
+                <input type="range" id="scoreFilter" min="0" max="1" step="0.1" value="0.0">
+                <span class="score-display" id="scoreValue">0.0</span>
+            </div>
+        </section>
+
+        <section class="jobs-grid" id="jobsGrid">
+            <!-- Jobs will be populated here by JS -->
+        </section>
+
+        <section class="history-section">
+            <button class="history-toggle" id="historyToggle">
+                <span>▼</span> Show Past / Rejected Jobs
+            </button>
+            <div class="history-content" id="historyContent">
+                <div class="jobs-grid" id="historyGrid">
+                    <!-- History jobs here -->
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const REFRESH_SECONDS = {{ refresh_seconds | default(60) }};
+        const RECOMMENDED_THRESHOLD = {{ recommended_threshold | default(0.6) }};
+    </script>
+    {% raw %}
+    <script>
+        let autoRefreshInterval;
+
+        // DOM Elements
+        const jobsGrid = document.getElementById('jobsGrid');
+        const historyGrid = document.getElementById('historyGrid');
+        const sourceFilter = document.getElementById('sourceFilter');
+        const statusFilter = document.getElementById('statusFilter');
+        const scoreFilter = document.getElementById('scoreFilter');
+        const scoreValue = document.getElementById('scoreValue');
+        const historyToggle = document.getElementById('historyToggle');
+        const historyContent = document.getElementById('historyContent');
+
+        // Initial setup
+        function init() {
+            setupEventListeners();
+            fetchData();
+            startAutoRefresh();
+        }
+
+        function setupEventListeners() {
+            sourceFilter.addEventListener('change', fetchData);
+            statusFilter.addEventListener('change', fetchData);
+            
+            scoreFilter.addEventListener('input', (e) => {
+                scoreValue.textContent = parseFloat(e.target.value).toFixed(1);
+            });
+            scoreFilter.addEventListener('change', fetchData);
+
+            historyToggle.addEventListener('click', () => {
+                historyContent.classList.toggle('active');
+                const span = historyToggle.querySelector('span');
+                span.textContent = historyContent.classList.contains('active') ? '▲' : '▼';
+            });
+        }
+
+        function startAutoRefresh() {
+            if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+            autoRefreshInterval = setInterval(fetchData, REFRESH_SECONDS * 1000);
+        }
+
+        async function fetchData() {
+            fetchStats();
+            fetchJobs();
+        }
+
+        async function fetchStats() {
+            try {
+                const res = await fetch('/api/stats');
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                
+                document.getElementById('connectionBanner').style.display = 'none';
+                document.getElementById('statTotal').textContent = data.total_jobs || 0;
+                document.getElementById('statEligible').textContent = data.eligible_jobs || 0;
+                document.getElementById('statApplied').textContent = data.applied_jobs || 0;
+                document.getElementById('statPrefiltered').textContent = data.pre_filtered_jobs || 0;
+                document.getElementById('statNew').textContent = data.new_today || 0;
+
+                if (data.latest_run && data.latest_run.completed_at) {
+                    const date = new Date(data.latest_run.completed_at);
+                    document.getElementById('lastScanTime').textContent = `Last scan: ${date.toLocaleString()}`;
+                } else {
+                    document.getElementById('lastScanTime').textContent = `Last scan: Never`;
+                }
+            } catch (err) {
+                console.error("Error fetching stats:", err);
+                document.getElementById('connectionBanner').style.display = 'block';
+            }
+        }
+
+        async function fetchJobs() {
+            const status = statusFilter.value;
+            const source = sourceFilter.value;
+            const minScore = scoreFilter.value;
+
+            let url = `/api/jobs?status=${status}&min_score=${minScore}`;
+            if (source) url += `&source=${source}`;
+
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                document.getElementById('connectionBanner').style.display = 'none';
+                renderJobs(data.jobs || []);
+            } catch (err) {
+                console.error("Error fetching jobs:", err);
+                document.getElementById('connectionBanner').style.display = 'block';
+            }
+        }
+
+        function getScoreColor(score) {
+            if (score >= 0.7) return 'var(--score-good)';
+            if (score >= 0.4) return 'var(--score-ok)';
+            return 'var(--score-bad)';
+        }
+
+        function renderJobs(jobs) {
+            jobsGrid.innerHTML = '';
+            historyGrid.innerHTML = '';
+
+            if (jobs.length === 0) {
+                jobsGrid.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1; text-align: center;">No jobs found matching criteria.</p>';
+                return;
+            }
+
+            jobs.forEach((job, index) => {
+                const card = createJobCard(job, index);
+                
+                if (job.status === 'not_interested' || job.status === 'rejected') {
+                    historyGrid.appendChild(card);
+                } else {
+                    jobsGrid.appendChild(card);
+                }
+            });
+
+            // Trigger reflow for animations
+            setTimeout(() => {
+                document.querySelectorAll('.score-bar-fill').forEach(bar => {
+                    bar.style.width = bar.getAttribute('data-width');
+                });
+            }, 50);
+        }
+
+        function createJobCard(job, index) {
+            const div = document.createElement('div');
+            div.className = 'job-card';
+            div.style.animationDelay = `${index * 0.05}s`;
+
+            const score = job.overall_score || 0;
+            const scorePercent = (score * 100).toFixed(0) + '%';
+            const scoreColor = getScoreColor(score);
+            const sourceClass = `source-${(job.source || 'default').replace('.', '')}`;
+            
+            const isRecommended = score >= RECOMMENDED_THRESHOLD;
+
+            const summaryOrDesc = job.llm_summary || job.description || '';
+            const companyText = job.company ? `🏢 ${job.company}` : '🏢 Regional Employer';
+            const locationText = job.location ? `📍 ${job.location}` : '📍 Nürnberg Region';
+
+            div.innerHTML = `
+                <div class="card-header">
+                    <span class="source-badge ${sourceClass}">${job.source || 'Unknown'}</span>
+                    ${isRecommended ? '<span class="recommended-badge">★ Recommended</span>' : ''}
+                </div>
+                
+                <h3 class="job-title" title="${job.title || 'Untitled'}">${job.title || 'Untitled'}</h3>
+                
+                <div>
+                    <div class="job-company">${companyText}</div>
+                    <div class="job-location">${locationText}</div>
+                </div>
+
+                <div class="score-container">
+                    <div class="score-label">
+                        <span>Match Score</span>
+                        <span style="color: ${scoreColor}; font-weight: bold;">${scorePercent}</span>
+                    </div>
+                    <div class="score-bar-bg">
+                        <div class="score-bar-fill" data-width="${scorePercent}" style="background: ${scoreColor}; width: 0%;"></div>
+                    </div>
+                </div>
+
+                ${summaryOrDesc ? `<div class="job-summary">${summaryOrDesc}</div>` : ''}
+
+                <div class="card-actions">
+                    ${job.url ? `<a href="${job.url}" target="_blank" class="btn btn-apply">🔗 View & Apply</a>` : ''}
+                    ${job.status !== 'applied' ? `<button class="btn btn-applied" onclick="updateJobStatus('${job.id}', 'applied')">Mark Applied</button>` : ''}
+                    ${job.status !== 'not_interested' ? `<button class="btn btn-reject" onclick="updateJobStatus('${job.id}', 'not_interested')">Skip</button>` : ''}
+                </div>
+            `;
+
+            return div;
+        }
+
+        async function updateJobStatus(jobId, status) {
+            try {
+                const res = await fetch(`/api/jobs/${jobId}/status`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status })
+                });
+                
+                if (res.ok) {
+                    fetchData(); // Refresh UI
+                } else {
+                    alert('Failed to update job status.');
+                }
+            } catch (err) {
+                console.error("Error updating status:", err);
+                alert('Error updating status.');
+            }
+        }
+
+        // Run
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+    {% endraw %}
+</body>
+</html>
